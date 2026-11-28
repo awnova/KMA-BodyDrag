@@ -65,16 +65,36 @@ namespace KMABodyDrag.Interaction
             }
 
             var search = state?.Actions.Find(a => a.Name == SearchAction);
+            Action loot = null;
             if (search != null)
             {
                 var vanilla = search.Action;
                 string id = entry.Id;
-                Action loot = () =>
+                loot = () =>
                 {
                     _lootingId = id;
                     _lootingSince = Time.time;
                     vanilla?.Invoke();
                 };
+            }
+
+            // Drag In Interaction Menu: Search loots at once, and Drag is an entry of its own after it (StartDrag checks the body
+            // can be dragged now). shortcut: a body still falling gets no Drag until the menu is rebuilt (look away and back).
+            if (DragSettings.MENU_DRAG.Value)
+            {
+                if (search != null) search.Action = loot;
+                if (!CorpseRegistry.IsReady(entry)) return;
+                state ??= new AvailableInteractionState();
+                state.Actions.Add(new InteractionAction
+                {
+                    Name = PlayerFacingMessages.Interaction.DragAction,
+                    Action = () => CorpseDragController.StartDrag(owner, entry)
+                });
+                return;
+            }
+
+            if (search != null)
+            {
                 // With a Drag Modifier, Interact alone loots at once, as in the game; with the modifier held the press is a drag
                 // press (TickModifier), and looting would open the loot screen over it.
                 if (DragSettings.HasModifier) search.Action = () => { if (!DragSettings.ModifierHeld()) loot(); };
@@ -138,7 +158,7 @@ namespace KMABodyDrag.Interaction
         // press. Polled rather than taken from the menu action, which the game may not run with a modifier held.
         private static void TickModifier()
         {
-            if (!DragSettings.HasModifier || !DragSettings.ModifierHeld() || !InteractBinding.WentDown() || !DragHud.IsBattleUiActive())
+            if (DragSettings.MENU_DRAG.Value || !DragSettings.HasModifier || !DragSettings.ModifierHeld() || !InteractBinding.WentDown() || !DragHud.IsBattleUiActive())
                 return;
 
             var player = PlayerUtils.GetYourPlayer();
@@ -268,7 +288,7 @@ namespace KMABodyDrag.Interaction
         private static void UpdateHint()
         {
             var player = PlayerUtils.GetYourPlayer();
-            if (player == null || !PlayerUtils.IsAlive(player) || KmaInterop.BusyReason() != null)
+            if (DragSettings.MENU_DRAG.Value || player == null || !PlayerUtils.IsAlive(player) || KmaInterop.BusyReason() != null)
             {
                 DragHud.ClearHint();
                 return;

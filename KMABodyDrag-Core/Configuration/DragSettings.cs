@@ -30,6 +30,7 @@ namespace KMABodyDrag.Configuration
     {
         //====================[ Local-Only Settings ]====================
         // Controls
+        public static ConfigEntry<bool> MENU_DRAG;
         public static ConfigEntry<DragInput> DRAG_INPUT;
         public static ConfigEntry<DragModifier> DRAG_MODIFIER;
         public static ConfigEntry<float> HOLD_SECONDS;
@@ -55,6 +56,16 @@ namespace KMABodyDrag.Configuration
         public static void Init(ConfigFile config)
         {
             //====================[ Controls ]====================
+            MENU_DRAG = config.Bind(
+                "1. Controls",
+                "Drag In Interaction Menu",
+                false,
+                new ConfigDescription(
+                    "On: a body's interaction menu gets its own Drag entry next to Search, and the mod's own hint strip and hold bar are hidden. Drag Input, Drag Modifier and Hold Time are then unused. Off: Interact drags by Drag Input, with the mod's hint strip.",
+                    null,
+                    new ConfigurationManagerAttributes { Order = 5 })
+            );
+
             DRAG_INPUT = config.Bind(
                 "1. Controls",
                 "Drag Input",
