@@ -62,6 +62,8 @@ namespace KMABodyDrag
         private static void EnablePatches()
         {
             new CorpseInitPatch().Enable();
+            new CorpseWeaponAttachPatch().Enable();
+            new CorpseWeaponLootedPatch().Enable();
             new CorpseActionsPatch().Enable();
             new InteractBindingPatch().Enable();
             new DragTickPatch().Enable();

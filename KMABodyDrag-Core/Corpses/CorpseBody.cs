@@ -58,6 +58,8 @@ namespace KMABodyDrag.Corpses
             public readonly Dictionary<CapsuleCollider, (Vector3 Center, float Radius, float Height)> ShapeWas =
                 new Dictionary<CapsuleCollider, (Vector3, float, float)>();
             public readonly List<Collider> Spacers = new List<Collider>();
+            // The weapon the corpse died holding, riding on the body (CorpseWeapon); null when it has none.
+            public CorpseWeapon.Weapon Weapon;
 
             // The muscles (CorpseBodyMuscles): a motor on each jointed body, on from the take to the removal, held or let go.
             public readonly Dictionary<Rigidbody, ConfigurableJoint> Motors = new Dictionary<Rigidbody, ConfigurableJoint>();
@@ -204,7 +206,7 @@ namespace KMABodyDrag.Corpses
             corpse.StopAllCoroutines();
             // A claim from another peer on a body still falling here: stopped where it is, as it would have come to rest.
             if (!ragdoll._isPhysicsDone) ragdoll.ForceStopRigidBody();
-            // A weapon still hung off the forearm would be a dead weight on the arm (EFT drops it there itself once off screen). One
+            // A weapon still jointed to the body would be a dead weight on it (EFT drops it there itself once off screen). One
             // Rupture simulates off the hand is not on the arm, and clearing it would take it from Rupture for good.
             if (lease == null || !lease.WeaponIndependent) ragdoll.ClearWeapon();
 
@@ -229,8 +231,14 @@ namespace KMABodyDrag.Corpses
                     DestroyMotors(session);
                     Plugin.LogSource.LogWarning($"[CorpseBody] {entry.Id}: no muscle tone: {ex.Message}");
                 }
+                // Only once the skeleton has been read: the weapon carries its own copy of the arm bones under the same names, which
+                // ZeroJoints and MusclePose (every transform under the pelvis, by name) must not find.
+                Transform hand = entry.Player.PlayerBones.RightPalm;
+                // A severed hand holds nothing.
+                if (lease == null || (!lease.WeaponIndependent && !IsSevered(hand, lease.SeveredRoots)))
+                    session.Weapon = CorpseWeapon.Carry(ragdoll, hand);
                 DragLog.LogDebug($"[CorpseBody] {entry.Id}: taken ({session.Bodies.Count} bodies, {session.Joints.Count} joints, " +
-                    $"{session.Muscles.Count} muscles, {session.Spacers.Count} spacers, {session.IgnoredPairs.Count} ignored pairs)");
+                    $"{session.Muscles.Count} muscles, {session.Spacers.Count} spacers, {session.IgnoredPairs.Count} ignored pairs, weapon {(session.Weapon != null ? "carried" : "none")})");
                 return true;
             }
             catch (Exception ex)
@@ -526,6 +534,7 @@ namespace KMABodyDrag.Corpses
             }
             session.ShapeWas.Clear();
             DestroySpacers(session);
+            session.Weapon?.Drop();
         }
 
         // The corpse left the scene: only what lives outside it to clean up.
@@ -535,6 +544,7 @@ namespace KMABodyDrag.Corpses
             DestroyHand(session);
             DestroyMotors(session);
             DestroySpacers(session);
+            session.Weapon?.Drop();
             foreach (var body in session.Bodies)
                 if (body != null) PhysicsExtensions.UpdateController.UnsupportRigidbody(body);
             EuphoriaInterop.Release(session.Entry.Corpse);

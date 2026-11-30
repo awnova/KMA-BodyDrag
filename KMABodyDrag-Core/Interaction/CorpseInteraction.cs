@@ -18,6 +18,8 @@ namespace KMABodyDrag.Interaction
     // A Drag Modifier (DragSettings.DRAG_MODIFIER): Interact alone is the game's own, looting at once; Interact pressed with the
     // modifier held is polled here (TickModifier) and drags by the same Drag Input, without a tap window (a hold's bar shows at
     // once), and Search does nothing for that press.
+    // Drag Mode Vanilla (DragSettings.DRAG_MODE): no key gesture and no look hint; Search loots at once and every body gets a
+    // "Drag" entry after it.
     // A zombie has nothing to loot: it gets a "Drag" entry of its own, and Interact on it drags (with or without the modifier).
     // Holding a body: Interact puts it down (Interact Drops Body, DraggerInteract), and the inventory key runs the game's own
     // Search on it with the body still in hand (TryLootHeldBody).
@@ -50,6 +52,9 @@ namespace KMABodyDrag.Interaction
         private static float _nextHint;
         // While building a menu to run the game's own Search on the held body: Decorate leaves it as the game made it.
         private static bool _rawMenu;
+        // Vanilla: the body whose menu was last built, and whether its Drag entry was live.
+        private static string _menuId;
+        private static bool _menuCanDrag;
 
         //====================[ Menu ]====================
         // Every build of a corpse's interaction menu (CorpseActionsPatch).
@@ -64,6 +69,7 @@ namespace KMABodyDrag.Interaction
                 return;
             }
 
+            bool vanillaMode = DragSettings.VanillaMode;
             var search = state?.Actions.Find(a => a.Name == SearchAction);
             if (search != null)
             {
@@ -71,25 +77,50 @@ namespace KMABodyDrag.Interaction
                 string id = entry.Id;
                 Action loot = () =>
                 {
+                    // A dragger's hands are full (the held body is looted with the inventory key, TryLootHeldBody).
+                    if (CorpseDragController.IsLocalDragging) return;
                     _lootingId = id;
                     _lootingSince = Time.time;
                     vanilla?.Invoke();
                 };
                 // With a Drag Modifier, Interact alone loots at once, as in the game; with the modifier held the press is a drag
                 // press (TickModifier), and looting would open the loot screen over it.
-                if (DragSettings.HasModifier) search.Action = () => { if (!DragSettings.ModifierHeld()) loot(); };
+                if (vanillaMode) search.Action = loot;
+                else if (DragSettings.HasModifier) search.Action = () => { if (!DragSettings.ModifierHeld()) loot(); };
                 else search.Action = () => OnPress(owner, entry, loot, false);
-                return;
+                if (!vanillaMode) return;
             }
 
-            // Nothing to search (a zombie's corpse): an entry of its own. With the modifier held, TickModifier has the press.
-            if (!CorpseRegistry.IsReady(entry)) return;
+            // Vanilla: a Drag entry on every body, greyed while it can't be picked up (RefreshMenu). Otherwise only on a body with
+            // nothing to search (a zombie's); with the modifier held, TickModifier has the press.
+            if (vanillaMode)
+            {
+                _menuId = entry.Id;
+                _menuCanDrag = CorpseDragController.CanStartDrag(owner.Player, entry);
+            }
+            else if (!CorpseRegistry.IsReady(entry)) return;
+
             state ??= new AvailableInteractionState();
             state.Actions.Add(new InteractionAction
             {
                 Name = PlayerFacingMessages.Interaction.DragAction,
-                Action = () => { if (!DragSettings.ModifierHeld()) OnPress(owner, entry, null, false); }
+                Disabled = vanillaMode && !_menuCanDrag,
+                Action = vanillaMode
+                    ? () => CorpseDragController.StartDrag(owner, entry)
+                    : () => { if (!DragSettings.ModifierHeld()) OnPress(owner, entry, null, false); }
             });
+        }
+
+        // Vanilla: the game rebuilds a menu only when the body's state time changes, so the looked-at body's Drag entry is
+        // rebuilt when whether it can be picked up turns (landed, gone prone, KeepMeAlive busy...).
+        private static void RefreshMenu()
+        {
+            if (_menuId == null || !DragSettings.VanillaMode) return;
+            var player = PlayerUtils.GetYourPlayer();
+            if (player == null || player.InteractableObject is not Corpse corpse || corpse.PlayerProfileID != _menuId) return;
+            if (!CorpseRegistry.TryGet(corpse, out var entry) || CorpseDragController.CanStartDrag(player, entry) == _menuCanDrag) return;
+            _menuId = null;
+            corpse.SetStateUpdateTime();
         }
 
         // A press of Interact on a corpse: the wrapped menu action (search: the loot a tap does), or Interact with the Drag
@@ -260,6 +291,7 @@ namespace KMABodyDrag.Interaction
 
             if (Time.time < _nextHint) return;
             _nextHint = Time.time + HintRefreshSeconds;
+            RefreshMenu();
             UpdateHint();
         }
 
@@ -281,7 +313,8 @@ namespace KMABodyDrag.Interaction
                 return;
             }
 
-            if (player.InteractableObject is not Corpse corpse || !CorpseRegistry.TryGet(corpse, out var entry))
+            // Vanilla: the game's own menu says what Interact does.
+            if (DragSettings.VanillaMode || player.InteractableObject is not Corpse corpse || !CorpseRegistry.TryGet(corpse, out var entry))
             {
                 DragHud.ClearHint();
                 return;
@@ -339,6 +372,7 @@ namespace KMABodyDrag.Interaction
         {
             ClearPending();
             _lootingId = null;
+            _menuId = null;
             DragHud.ClearHint();
         }
     }

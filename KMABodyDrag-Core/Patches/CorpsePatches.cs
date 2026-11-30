@@ -3,10 +3,12 @@ using System;
 using System.Reflection;
 using EFT;
 using EFT.Interactive;
+using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.InputSystem;
 using HarmonyLib;
 using SPT.Reflection.Patching;
+using UnityEngine;
 
 namespace KMABodyDrag.Patches
 {
@@ -33,9 +35,52 @@ namespace KMABodyDrag.Patches
         }
     }
 
+    //====================[ Corpse Weapon ]====================
+    // The weapon a body dies holding, as it is hung on it (CorpseWeapon).
+    internal class CorpseWeaponAttachPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.Method(typeof(CorpseRagdoll), nameof(CorpseRagdoll.AttachWeapon));
+
+        [PatchPostfix]
+        private static void Postfix(CorpseRagdoll __instance, Rigidbody weaponRigidbody)
+        {
+            try
+            {
+                CorpseWeapon.Record(__instance, weaponRigidbody);
+            }
+            catch (Exception ex)
+            {
+                Plugin.LogSource.LogError($"[CorpseWeaponAttach] error: {ex.Message}");
+            }
+        }
+    }
+
+    // That weapon looted off the body: let go of before the game takes its object back.
+    internal class CorpseWeaponLootedPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.Method(typeof(Corpse), nameof(Corpse.RemoveLootItem));
+
+        [PatchPrefix]
+        private static void Prefix(Corpse __instance, RemoveItemEventArgs args)
+        {
+            try
+            {
+                if (args.Status == CommandStatus.Succeed && __instance.ItemInHands?.Value == args.Item)
+                    CorpseWeapon.Forget(__instance.Ragdoll);
+            }
+            catch (Exception ex)
+            {
+                Plugin.LogSource.LogError($"[CorpseWeaponLooted] error: {ex.Message}");
+            }
+        }
+    }
+
     //====================[ CorpseActionsPatch ]====================
-    // The corpse's interaction menu: its Search entry loots on one press and drags on two (CorpseInteraction). KeepMeAlive's prefix
-    // on the IInteractive overload only takes its own downed-body interactables, so a corpse still comes through here.
+    // The corpse's interaction menu: its Search entry is wrapped and a Drag entry added by Drag Mode (CorpseInteraction).
+    // KeepMeAlive's prefix on the IInteractive overload only takes its own downed-body interactables, so a corpse still comes
+    // through here.
     internal class CorpseActionsPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod() =>

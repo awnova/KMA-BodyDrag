@@ -117,6 +117,13 @@ namespace KMABodyDrag.Presentation
         {
             try
             {
+                // Vanilla and NoUI: hide any built bars and draw nothing.
+                if (DragSettings.HideUi)
+                {
+                    HideBars();
+                    return;
+                }
+
                 if (_root == null && ((!HasHint && !_holdShown) || !EnsureBuilt())) return;
                 if (_strip == null) return; // no font: nothing to draw
                 RenderStrip();
@@ -126,6 +133,15 @@ namespace KMABodyDrag.Presentation
             {
                 Plugin.LogSource.LogError($"[DragHud] Tick error: {ex.Message}");
             }
+        }
+
+        private static void HideBars()
+        {
+            _strip?.SetActive(false);
+            _hold?.SetActive(false);
+            _stripKey = null;
+            _holdKey = null;
+            _holdTick = -1;
         }
 
         // Esc menu and Settings share CommonUI with EftBattleUIScreen: the strip shows only while BattleUI is the current screen.
