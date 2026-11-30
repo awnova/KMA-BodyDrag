@@ -18,7 +18,7 @@ namespace KMABodyDrag
     [BepInDependency("com.rootdarkarchon.rupture", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("amos.euphoriastylephysics", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.manimal.loadammoanim", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInPlugin(Plugin.PluginGuid, "KMA Body Drag", "1.0.1")]
+    [BepInPlugin(Plugin.PluginGuid, "KMA Body Drag", "1.1.0")]
     public class Plugin : BaseUnityPlugin
     {
         //====================[ Identity ]====================
